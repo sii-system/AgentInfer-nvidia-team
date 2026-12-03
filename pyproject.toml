@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentinfer-team"
+version = "0.1.0"
+description = "Run queued experiments on a local or remote GPU machine"
+requires-python = ">=3.12"
+
+[project.optional-dependencies]
+cache = ["msgpack>=1,<2"]
+panel = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
+
+[project.scripts]
+agentinfer-team = "agentinfer_team.cli:main"
+agentinfer-worker = "agentinfer_team.worker:main"
+agentinfer-panel = "agentinfer_team.panel.server:main"
+
+[tool.setuptools.packages.find]
+include = ["agentinfer_team*"]
+
+[tool.setuptools.package-data]
+"agentinfer_team" = ["templates/*.md"]
+"agentinfer_team.panel" = ["static/*"]

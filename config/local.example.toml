@@ -1,0 +1,16 @@
+[runner]
+transport = "local"
+config = "runner.example.toml"
+
+[control]
+resource_name = "本机"
+poll_seconds = 5
+state_dir = "../.team/panel"
+
+[agents]
+ids = []
+# profile = "default"
+# reasoning_effort = "high"
+
+# [agents.workspaces]
+# agent-a = "../workspaces/agent-a"

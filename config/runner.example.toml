@@ -1,0 +1,19 @@
+[worker]
+state_dir = "../.team/runner"
+leader_agent = "agent-a"
+timeout_s = 1800
+# runtime_dir = "/path/to/persistent-local-disk/agentinfer-runner"
+
+[resources]
+devices = ["0"] # Omit to inherit CUDA visibility. Use [] for a CPU-only queue.
+
+# [resources.env]
+# MODEL_PATH = "/path/on/the/execution/machine/to/checkpoint"
+
+# Use GPU UUIDs in resources.devices when requiring Vanilla weight caches.
+# [cache]
+# required = ["host", "device"]
+# checkpoint = "/path/to/checkpoint"
+# deployment = "device-cache-deployment-key"
+# tp_size = 1
+# timeout_ms = 100

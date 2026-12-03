@@ -1,0 +1,12 @@
+[runner]
+transport = "ssh"
+host = "agentinfer-gpu" # OpenSSH alias in ~/.ssh/config
+config = "/srv/agentinfer/runner.toml"
+# python = "/srv/agentinfer/.venv/bin/python"
+
+[control]
+resource_name = "GPU 实验机"
+state_dir = "../.team/panel"
+
+[agents]
+ids = []

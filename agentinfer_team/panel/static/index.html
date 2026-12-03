@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>AgentInfer · 控制面板</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/session.js"></script>
+  <script defer src="/static/app.js"></script>
+  <script defer src="/static/messages.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="identity">
+        <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <strong>AgentInfer Team</strong>
+      </div>
+      <nav class="dashboard-nav" aria-label="面板导航">
+        <a href="#team-title">实验</a>
+        <a href="#agent-title">Agents</a>
+        <a href="#chat-title">私聊</a>
+      </nav>
+      <div class="connection" id="connection" data-state="unknown"><i></i><span>连接执行端</span></div>
+    </div>
+  </header>
+
+  <main class="shell dashboard">
+    <div class="overview-row">
+      <section class="panel team-panel" aria-labelledby="team-title">
+        <div class="team-head">
+          <div>
+            <h1 id="team-title">Team 时间线</h1>
+            <div class="phase-line"><span class="pill" id="team-phase" data-state="unknown">连接中</span><span id="team-detail" class="secondary"></span></div>
+          </div>
+          <div class="period" role="group" aria-label="时间范围">
+            <button type="button" data-hours="1" aria-pressed="true">1 小时</button>
+            <button type="button" data-hours="6" aria-pressed="false">6 小时</button>
+            <button type="button" data-hours="24" aria-pressed="false">24 小时</button>
+          </div>
+        </div>
+        <div id="team-timeline" class="timeline" aria-label="团队 GPU 利用时间线"></div>
+        <div id="timeline-detail" class="timeline-detail" aria-live="polite">选择时间段查看实验归属</div>
+        <div class="legend" aria-label="时间线图例">
+          <span data-state="running">实验中</span><span data-state="idle">空闲</span>
+          <span data-state="stalled">Stalled</span><span data-state="unconfigured">未配置</span><span data-state="offline">连接异常</span><span data-state="unknown">未观测</span>
+        </div>
+      </section>
+
+      <section class="panel queue" aria-labelledby="queue-title">
+        <header class="section-head">
+          <h2 id="queue-title">实验队列</h2>
+          <div class="queue-count-label"><span>等待中</span><span class="count" id="queue-count">0</span></div>
+        </header>
+        <div id="queue-content" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <section class="panel resources" aria-labelledby="resources-title">
+      <header class="section-head">
+        <div><h2 id="resources-title">计算资源</h2><p class="secondary" id="resource-summary">等待采样</p></div>
+        <span class="sample" id="sample-time"></span>
+      </header>
+      <div class="resource-layout">
+        <div class="host-grid" id="host-grid" aria-label="CPU 和内存"></div>
+        <div class="resource-devices">
+          <div class="cache-summary" id="device-cache-summary"></div>
+          <div class="gpu-grid" id="gpu-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel agent-panel" aria-labelledby="agent-title">
+      <header class="section-head">
+        <div><h2 id="agent-title">Agents</h2><p class="secondary" id="agent-summary">等待配置</p></div>
+        <span class="model" id="model-label"></span>
+      </header>
+      <div id="agents" class="agents"></div>
+    </section>
+    <section class="panel private-chat" aria-labelledby="chat-title">
+      <header class="section-head">
+        <h2 id="chat-title">Agent 私聊</h2>
+        <select id="chat-pair" aria-label="私聊会话" hidden></select>
+      </header>
+      <div id="chat-history" class="chat-history" role="log" aria-label="聊天记录">
+        <p class="secondary">暂无私聊消息</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="task-dialog">
+    <form id="task-form">
+      <h2 id="dialog-title">启动 Agent</h2>
+      <label for="task-text">本轮任务</label>
+      <textarea id="task-text" name="task" placeholder="输入本轮要优化或验证的目标" rows="5" required maxlength="12000"></textarea>
+      <p id="form-error" class="form-error" role="alert"></p>
+      <div class="form-actions"><button type="button" id="close-dialog">取消</button><button type="submit" class="primary">启动 Codex</button></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

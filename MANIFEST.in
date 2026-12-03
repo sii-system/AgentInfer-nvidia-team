@@ -1,0 +1,4 @@
+include .gitignore AGENTS.md team.py panel.py
+include docs/agent-runbook.md
+include config/*.example.toml
+include examples/smoke/launch.sh
