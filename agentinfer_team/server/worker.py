@@ -16,9 +16,9 @@ import tarfile
 import time
 import uuid
 
+from ..shared import ROOT, local_path, read_config
 from .resources import cpu_snapshot, device_weight_cache, gpu_snapshot, host_weight_cache, memory_snapshot
-from .snapshot import ARCHIVE_NAME, DIGEST_NAME, prepare, source_path, unpack_snapshot
-from .transport import local_path, read_config
+from .snapshots import ARCHIVE_NAME, DIGEST_NAME, prepare, source_path, unpack_snapshot
 
 
 IDLE_SECONDS = 0.2
@@ -30,20 +30,19 @@ PR_SET_CHILD_SUBREAPER = 36
 class WorkerConfig:
     def __init__(self, path):
         config = read_config(path)
-        legacy = "worker" not in config
-        self.settings = config["team" if legacy else "worker"]
-        self.root = local_path(path.parent, self.settings.get("state_dir", self.settings.get("root", ".team")))
+        self.settings = config["server"]
+        self.root = local_path(path.parent, self.settings.get("state_dir", ".team/server"))
         self.runtime = local_path(path.parent, self.settings["runtime_dir"]) if "runtime_dir" in self.settings else self.root
         self.cache = config.get("cache", {})
-        self.required_caches = tuple(self.cache.get("required", CACHE_SOCKETS if legacy and self.cache else ()))
+        self.required_caches = tuple(self.cache.get("required", ()))
         if len(set(self.required_caches)) != len(self.required_caches) or not set(self.required_caches) <= CACHE_SOCKETS.keys():
             raise ValueError("cache.required must contain unique host or device names")
-        self.cache_timeout_ms = float(self.cache.get("timeout_ms", self.settings.get("cache_timeout_ms", 100)))
+        self.cache_timeout_ms = float(self.cache.get("timeout_ms", 100))
         if not 0 < self.cache_timeout_ms <= 10000:
             raise ValueError("cache timeout must be between 0 and 10000 ms")
 
         resources = config.get("resources", {})
-        devices = resources.get("devices", self.cache.get("gpu_uuids") if legacy else None)
+        devices = resources.get("devices")
         if devices is not None:
             if not isinstance(devices, list) or any(
                 not isinstance(device, str) or not device or "," in device or device != device.strip()
@@ -396,9 +395,9 @@ def run_job(team, job, watches):
     with (team.runtime / "slot.lock").open("a") as slot:
         fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
         # Worker 退出后 pipe 变为 EOF。监督进程清理结束前一直持有 slot.lock。
-        supervisor = subprocess.Popen([sys.executable, "-m", "agentinfer_team.worker", "_supervise",
+        supervisor = subprocess.Popen([sys.executable, "-m", "agentinfer_team.server.worker", "_supervise",
                                        str(run_dir), job["script"], str(slot.fileno())], env=env,
-                                      cwd=Path(__file__).resolve().parents[1],
+                                      cwd=ROOT,
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, pass_fds=(slot.fileno(),),
                                       start_new_session=True)
     with ExitStack() as stack:

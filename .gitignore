@@ -1,16 +1,12 @@
 /agents/
 /archive/
-/config/team.toml
-/config/panel.toml
+/config/client.toml
+/config/server.toml
 /target.md
 /单agent工作建议.md
 /迭代速度指导.md
 /多agent协作建议.md
 /chat_room.md
-/integrations
-/examples/glm53-terminalbench
-/docs/experiments
-/ops
 /.venv/
 /.team/
 /build/
@@ -18,3 +14,5 @@
 *.egg-info/
 /tmp/
 __pycache__/
+*.pyc
+.DS_Store

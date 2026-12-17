@@ -35,6 +35,10 @@ class Messages:
         except FileNotFoundError:
             return []
 
+    @staticmethod
+    def version(info):
+        return f"{info.st_ino:x}-{info.st_mtime_ns:x}-{info.st_ctime_ns:x}"
+
     @contextmanager
     def edit(self, path):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -52,6 +56,7 @@ class Messages:
                 handle.flush()
                 os.fsync(handle.fileno())
             temp.replace(path)
+            self.cached.pop(path, None)
         finally:
             if temp is not None:
                 temp.unlink(missing_ok=True)
@@ -90,11 +95,11 @@ class Messages:
                 continue
             path = self.path(agent, peer)
             try:
-                modified = path.stat().st_mtime_ns
+                version = self.version(path.stat())
             except FileNotFoundError:
                 continue
-            if path not in self.cached or self.cached[path][0] != modified:
-                self.cached[path] = modified, self.read(path)
+            if path not in self.cached or self.cached[path][0] != version:
+                self.cached[path] = version, self.read(path)
             messages.extend(item for item in self.cached[path][1]
                             if item["to"] == agent and item["status"] == status)
         return sorted(messages, key=lambda item: item["sent_at"])

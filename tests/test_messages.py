@@ -1,13 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from agentinfer_team.messages import Messages
-from agentinfer_team.panel.codex_goal import MailDelivery, RpcError
+from agentinfer_team.client.codex import MailDelivery, RpcError
+from agentinfer_team.client.messages import Messages
 
 
 class MessagesTest(unittest.TestCase):
@@ -60,6 +61,18 @@ class MessagesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             list(self.messages.send_many("a", ["b", "missing"], "消息"))
         self.assertFalse(self.messages.path("a", "b").exists())
+
+    def test_atomic_replacement_invalidates_the_cache_at_the_same_mtime(self):
+        message = self.messages.send("a", "b", "同一时间戳")
+        path = self.messages.path("a", "b")
+        stamp = path.stat().st_mtime_ns
+        reader = Messages(path.parent, ["a", "b"])
+        self.assertEqual(reader.received("b", "queued"), [message])
+
+        self.messages.update([message], status="pending")
+        os.utime(path, ns=(stamp, stamp))
+        self.assertFalse(reader.received("b", "queued"))
+        self.assertEqual(reader.received("b", "pending")[0]["id"], message["id"])
 
     def test_turn_race_and_recovery(self):
         self.messages.send("a", "b", "待投递")

@@ -1,5 +1,5 @@
-[worker]
-state_dir = "../.team/runner"
+[server]
+state_dir = "../.team/server"
 leader_agent = "agent-a"
 timeout_s = 1800
 # runtime_dir = "/path/to/persistent-local-disk/agentinfer-runner"

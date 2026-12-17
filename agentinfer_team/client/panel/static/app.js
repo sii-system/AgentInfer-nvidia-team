@@ -11,10 +11,8 @@ const precise = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-d
 const stamp = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const reasons = {
   worker_down: "Worker 已退出，等待 leader 恢复",
-  "team.toml missing": "执行端尚未配置，GPU 指标仍在采集",
   runner_config_missing: "执行端尚未配置，GPU 指标仍在采集",
   collector_start: "控制面板开始采集",
-  ssh_unavailable: "执行端采集失败",
   runner_unavailable: "执行端采集失败",
 };
 const opened = new Set();
@@ -355,8 +353,7 @@ function makeAgentCard(id) {
 }
 
 function codexLabel(profile) {
-  const name = profile.model === "deepseek-v4.1-flash-yicloud" ? "DeepSeek V4.1 Flash" : profile.model;
-  return profile.available ? `${name} · ${profile.effort.toUpperCase()}` : "Codex profile 未就绪";
+  return profile.available ? `${profile.model} · ${profile.effort.toUpperCase()}` : "Codex profile 未就绪";
 }
 
 function updateAgent(nodes, agent, snapshot) {
@@ -439,7 +436,6 @@ async function refresh() {
     const response = await fetch(`/api/state?hours=${hours}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`本地 API ${response.status}`);
     const snapshot = await response.json();
-    snapshot.connection_error ??= snapshot.ssh_error;
     if (sequence !== requestSequence) return;
     latest = snapshot;
     renderTeam(snapshot);

@@ -20,10 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ...shared import ROOT, cpu_utilization, local_path, read_config
+from ..codex import app_server_environment
 from ..messages import Messages
-from ..resources import cpu_utilization
-from ..transport import ROOT, Transport, default_team_config, local_path, read_config
-from .codex_goal import app_server_environment
+from ..transport import Transport, default_client_config
 from .sessions import session_router
 
 
@@ -41,7 +41,6 @@ class Panel:
         self.config_path = path.resolve()
         self.config = read_config(path)
         self.transport = Transport.from_config(path, self.config)
-        self.team = self.config.get("team", {})
         self.control = self.config.get("control", {})
         self.agent_config = self.config.get("agents", {})
         self.agent_ids = self.agent_config.get("ids", [])
@@ -59,12 +58,11 @@ class Panel:
                 assigned.add(agent)
         self.codex_profiles = list({(p["profile"], p["effort"]): p for p in self.agent_profiles.values()}.values())
         self.project_dir = ROOT if (ROOT / "team.py").is_file() else Path.cwd()
-        legacy_state = self.project_dir / "tmp/control"
         if state_dir is None:
             if configured := self.control.get("state_dir"):
                 state_dir = local_path(path.parent, configured)
             else:
-                state_dir = legacy_state if legacy_state.is_dir() else self.project_dir / ".team/panel"
+                state_dir = self.project_dir / ".team/client"
         self.state_dir = state_dir
         self.messages = Messages(state_dir / "messages", self.agent_ids)
         self.last_sample = None
@@ -180,7 +178,7 @@ class Panel:
         now = time.time()
         start = now - hours * 3600
         sessions = self.db.execute("SELECT * FROM sessions ORDER BY started DESC LIMIT 160").fetchall()
-        leader = sample["queue"].get("leader") or self.team.get("leader_agent")
+        leader = sample["queue"].get("leader")
         cutoff = self.control.get("campaign_started_at")
         if cutoff is not None:
             experiments = [run for run in sample["experiments"] if run["status"] in {"queued", "running"}
@@ -200,7 +198,7 @@ class Panel:
                            "note": sample["notes"].get(agent)})
         return sample | {"now": now, "window_start": start, "segments": self.timeline(start, now, sample),
                          "phase": phase, "active_run": active or None, "phase_reason": reason,
-                         "connection_error": self.error, "ssh_error": self.error,
+                         "connection_error": self.error,
                          "poll_seconds": self.poll, "resource_name": self.control.get("resource_name", "执行端"),
                          "expected_gpus": self.control.get("expected_gpus"), "agents": agents,
                          "codex": {"profiles": self.codex_profiles,
@@ -229,7 +227,7 @@ class Panel:
         if (self.project_dir / "team.py").is_file():
             command = [sys.executable, str(self.project_dir / "team.py")]
         else:
-            command = [sys.executable, "-m", "agentinfer_team.cli"]
+            command = [sys.executable, "-m", "agentinfer_team.client.cli"]
         team_command = shlex.join([*command, "--config", str(self.config_path)])
         send_command = shlex.join(command)
         prompt = (f"你是 AgentInfer Team 的 {agent}。当前目录是你的独立工作区。"
@@ -237,7 +235,7 @@ class Panel:
                   f"请用 {team_command} 提交，并指定你的 agent 名称。"
                   f"私聊用 `{send_command} send <agent> \"消息\"`，多个收件人用逗号分隔。"
                   f"团队说明在 {self.project_dir}。\n\n本轮任务\n{task}")
-        command = [sys.executable, "-m", "agentinfer_team.panel.codex_goal", self.codex, profile["profile"],
+        command = [sys.executable, "-m", "agentinfer_team.client.codex", self.codex, profile["profile"],
                    profile["model"], profile["effort"], profile["provider"]]
         prompt = json.dumps({"task": prompt, "goal": goal, "writable_roots": writable_roots,
                              "resume_thread": str(resume_thread) if resume_thread else None,
@@ -397,7 +395,7 @@ def make_app(config_path, state_dir=None):
                 raise HTTPException(404, str(exc)) from exc
             try:
                 with path.open(encoding="utf-8") as handle:
-                    selected_version = str(os.fstat(handle.fileno()).st_mtime_ns)
+                    selected_version = panel.messages.version(os.fstat(handle.fileno()))
                     if selected_version != version:
                         history = json.load(handle)
             except FileNotFoundError:
@@ -434,8 +432,7 @@ def main():
     import uvicorn
 
     parser = argparse.ArgumentParser()
-    legacy_config = ROOT / "config/panel.toml"
-    parser.add_argument("--config", type=Path, default=legacy_config if legacy_config.is_file() else default_team_config())
+    parser.add_argument("--config", type=Path, default=default_client_config())
     parser.add_argument("--state-dir", type=Path)
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()

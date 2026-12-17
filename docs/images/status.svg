@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="454" height="44" viewBox="0 0 454 44" role="img" aria-labelledby="title">
+  <title id="title">STATUS: IN DEVELOPMENT</title>
+  <defs>
+    <linearGradient id="team" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="50%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#a7f3d0"/>
+    </linearGradient>
+  </defs>
+  <path fill="#555" d="M0 0H124V44H0z"/>
+  <path fill="url(#team)" d="M124 0H454V44H124z"/>
+  <g fill="#fff" font-family="DejaVu Sans, Verdana, sans-serif" text-anchor="middle">
+    <text x="62" y="28" font-size="15" letter-spacing="2.6">STATUS</text>
+    <text x="289" y="28" fill="#20252b" font-size="17" font-weight="700" letter-spacing="2.1">IN DEVELOPMENT</text>
+  </g>
+</svg>

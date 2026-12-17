@@ -1,4 +1,4 @@
-from agentinfer_team.cli import main
+from agentinfer_team.client.cli import main
 
 
 if __name__ == "__main__":

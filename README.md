@@ -1,15 +1,85 @@
-# AgentInfer Team
+<p align="center">
+  <img src="docs/images/wordmark.svg" alt="Agent Infer Team" width="100%">
+</p>
 
-用 Codex 组织多个 agent 并行探索推理优化。各 agent 在本机或远端 GPU 上用统一口径快速评测改动，根据实验结果继续迭代。
+<p align="center">
+  <img src="docs/images/tagline.svg" alt="low-cost / fast / easy-to-use" width="363" height="22">
+</p>
 
-推理框架 Vanilla 位于必需的 `vanilla/` 子模块，由独立仓库维护。
+<p align="center">
+  <img src="docs/images/status.svg" alt="Status: In Development" width="363" height="35">
+</p>
 
-在项目根目录启动 Codex：
+AgentInfer Team 是一个多 agent 推理优化框架。各 agent 在独立工作区并行探索优化方案，通过统一实验队列与评测口径快速迭代。
 
-```bash
-codex "帮我初始化这个项目，检查可用的执行端，准备好后告诉我填写 target.md。"
+<p align="center">
+  <img src="docs/images/panel-preview.jpg" alt="AgentInfer Team 控制面板预览" width="100%">
+</p>
+
+## 项目组成
+
+- **AgentInfer-nvidia-vanilla**（`vanilla/` 子模块）：面向 agent 开发的轻量 NVIDIA 推理引擎，便于快速迭代与扩展，支持共享权重缓存实现秒级启动。[项目仓库](https://github.com/sii-system/AgentInfer-nvidia-vanilla)
+- **AgentInfer Team**（本仓库）：基于 Vanilla 与现有 agent harness（目前支持 Codex）的多 agent 编排、实验队列、私聊通信与 Web 控制面板。
+
+## 目录结构
+
+```text
+agentinfer_team/
+  shared.py             # 公共配置与工具函数
+  client/               # 客户端：CLI、源码打包、传输层、Codex 会话、私聊与控制面板
+    cli.py / prepare.py / transport.py / codex.py / messages.py
+    panel/              # FastAPI 控制面板与前端静态资源
+    templates/          # `team.py init` 生成的工作区模板
+  server/               # 服务端（Linux GPU 机）：FIFO 队列 worker、源码快照与资源/缓存监控
+    worker.py / snapshots.py / resources.py
+config/                 # client / local / server 配置示例模板
+docs/agent-runbook.md   # 驾驶舱执行手册
+examples/smoke/         # 最小验证脚本
+vanilla/                # AgentInfer-nvidia-vanilla 子模块
 ```
 
-填写 `target.md` 后，回到同一个 Codex 会话说「开始实验」。三份工作建议带有默认内容，可以按需调整。
+## 团队角色
 
-驾驶舱启动面板后，可在 [127.0.0.1:8765](http://127.0.0.1:8765) 查看进度。
+- **Team Manager（驾驶舱）** 有且仅有一个，负责与用户沟通、准备环境、组织实验、跟踪结果、处理故障，以及协调资源和团队。
+- **Improver（优化 agent）** 可以有一个或多个，Manager 也可以兼任。每位 Improver 都有独立会话和工作区，在 Vanilla 上迭代，通过 CLI 提交实验，并使用私聊、`chat_room.md` 或查阅彼此的工作区来交流。
+  - **Member** 专注推理优化和实验。
+  - **Leader** 有且仅有一个，在参与优化的同时维护共享权重缓存，保障迭代环境正常运行。
+
+## 客户端与服务端
+
+- **客户端（client）** 运行 agent 会话，维护 `agents/` 下的工作区，并提供 CLI（`team.py`）与控制面板（`panel.py`）。
+- **服务端（server）** 运行在支持 `pidfd` 的 Linux 机器上，监控资源和权重缓存，维护 FIFO 队列并执行 agent 提交的实验。
+
+Team Manager 可按实验条件选择同机（`transport = "local"`）、SSH 远端（`transport = "ssh"`）或自定义命令透传（`transport = "command"`）部署。
+
+## 快速开始
+
+### 1. 克隆仓库并安装依赖
+
+```bash
+git clone --recurse-submodules https://github.com/sii-system/AgentInfer-nvidia-team.git
+cd AgentInfer-nvidia-team
+
+# 客户端（含控制面板）
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e '.[panel]'
+
+# 服务端（在 Linux GPU 执行机上；启用共享权重缓存时使用 '.[cache]'）
+uv pip install -e '.[cache]'
+```
+或者：
+   ```bash
+   codex "帮我初始化这个项目，检查可用的执行端，准备好后告诉我。"
+   ```
+### 2. 通过 Team Manager 启动协作流程
+
+1. 在项目根目录启动 Codex（即 Team Manager）：
+
+   ```bash
+   codex "阅读readme克隆仓库并安装依赖。"
+   ```
+
+2. Team Manager 会检查 `vanilla/` 子模块并执行 `python3 team.py init`，在项目根目录从内置模板生成 `target.md` 以及三份默认协作指导（`单agent工作建议.md`、`迭代速度指导.md`、`多agent协作建议.md`，均已纳入 `.gitignore`）。
+3. 与 Team Manager 确认客户端/服务端部署方式与连接方式，并填写 `target.md`（待优化模型、硬件平台、优化目标、评测口径及额外约束；三份默认指导已内置完整建议，按需微调即可）。
+4. 确认并行方式并建立 Host / Device 权重缓存，完成各 agent 工作区初始化与面板启动。
+5. 回到同一个 Codex 会话通知「开始实验」，在控制面板查看进度：http://127.0.0.1:8765 。实验期间如有新需求，随时告诉 Team Manager 即可。

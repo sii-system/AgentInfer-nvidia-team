@@ -5,30 +5,17 @@ from pathlib import Path
 import subprocess
 import sys
 import tarfile
-import tempfile
 import uuid
 
+from ..shared import ROOT, read_config
 from .messages import send_from_environment
-from .snapshot import pack_snapshot
-from .transport import ROOT, Transport, default_team_config, read_config
-
-
-def snapshot(source, archive):
-    """Retain the archive format used by older scripts that import this helper."""
-    pack_snapshot(source, archive, legacy=True)
-
-
-def prepare(transport, source, run_id, *, print_id=True):
-    print(f"preparing {run_id}", file=sys.stderr, flush=True)
-    with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as archive:
-        pack_snapshot(source, archive, legacy=bool(transport.legacy_prepare))
-        return subprocess.run(transport.prepare_command(run_id.hex), cwd=ROOT, stdin=archive,
-                              stdout=None if print_id else subprocess.DEVNULL, check=False).returncode
+from .prepare import prepare
+from .transport import Transport, default_client_config
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, default=default_team_config())
+    parser.add_argument("--config", type=Path, default=default_client_config())
     commands = parser.add_subparsers(dest="operation", required=True)
     commands.add_parser("init", help="create missing project goals and collaboration guides")
     send = commands.add_parser("send", help="send separate private messages to one or more team agents")
@@ -68,7 +55,7 @@ def initialize_workspace(workspace):
     if (modules.is_file() and '[submodule "vanilla"]' in modules.read_text(encoding="utf-8")
             and not (workspace / "vanilla" / "pyproject.toml").is_file()):
         raise ValueError("Vanilla is required. Run git submodule update --init -- vanilla.")
-    templates = files("agentinfer_team").joinpath("templates")
+    templates = files("agentinfer_team.client").joinpath("templates")
     for template in sorted(templates.iterdir(), key=lambda item: item.name):
         if not template.name.endswith(".md"):
             continue

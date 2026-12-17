@@ -1,19 +1,36 @@
 # 驾驶舱执行手册
 
-## 准备
+## 客户端
 
-Vanilla 是独立维护的必需子项目，Team 将它放在 `vanilla/`。新检出时可用 `git clone --recurse-submodules <Team 仓库>`，已有检出中缺少子模块时执行 `git submodule update --init -- vanilla`。
+Vanilla 是独立维护的必需子项目，位于 `vanilla/`。新检出时使用 `git clone --recurse-submodules <Team 仓库>`；已有检出缺少子模块时执行 `git submodule update --init -- vanilla`。
 
-从项目根目录执行 `python3 team.py init`，补齐缺失的目标和工作建议。读 `target.md` 确认目标、测量口径和约束。工作区路径、agent 名单、Codex profile 和执行端配置优先沿用现有设置。
+从项目根目录执行 `python3 team.py init`，补齐缺失的目标与工作建议模板，并阅读 `target.md` 确认优化目标、测量口径与约束。
 
-- 控制端需要 Codex 和 Python 3.12+。需要面板时，使用 `uv venv .venv` 和 `uv pip install --python .venv/bin/python -e '.[panel]'` 安装。已有可用环境时直接使用。
-- 用 `python3 team.py queue` 或 `observe` 检查既有执行端。本机用 `config/local.example.toml`，SSH 用 `config/team.example.toml`，执行端用 `config/runner.example.toml`。把模板复制到本机配置后填实际路径和资源。容器可用 `transport = "command"` 和透传 stdin 的命令前缀。
-- Worker 在支持 pidfd 的 Linux 上运行。用 `agentinfer-worker --config <执行端配置> serve` 启动，再以配置里的 leader 用 `team.py resume --agent <leader>` 恢复队列。在已有服务的环境先查看状态。
-- 用 `.venv/bin/python panel.py` 打开本机面板。通过 `--config` 切换控制端配置，通过 `--state-dir` 指定面板数据路径。默认访问 `http://127.0.0.1:8765`。
+客户端代码位于 `agentinfer_team/client/`，负责 CLI、源码打包、传输层、Codex 会话、私聊与控制面板。使用 Python 3.12+ 环境并用 `uv pip install --python .venv/bin/python -e '.[panel]'` 安装面板依赖。
+
+- 从 `config/local.example.toml` 或 `config/client.example.toml` 创建 `config/client.toml`，在 `[connection]` 中配置连接方式：
+  - `transport = "local"`：同机执行，`config` 可为相对路径。
+  - `transport = "ssh"`：通过 SSH 连接远端 GPU 执行机，`config` 为远端绝对路径。
+  - `transport = "command"`：通过自定义透传 `stdin` 的命令前缀（如容器或自定义代理脚本）连接执行端。
+- 用 `python3 team.py queue` 或 `python3 team.py observe` 检查服务端。
+- 用 `.venv/bin/python panel.py` 启动本机控制面板（默认 `http://127.0.0.1:8765`），面板状态默认保存在 `.team/client`。
+
+## 服务端
+
+服务端代码位于 `agentinfer_team/server/`，需运行在支持 `pidfd` 的 Linux 主机上。安装基础包（启用 Vanilla 共享权重缓存时安装 `.[cache]`），按 `config/server.example.toml` 编写 `server.toml`（填写 `state_dir`、可选本地盘 `runtime_dir`、`resources.devices` 与可选 `[cache]`）。客户端配置里的 `connection.config` 指向该文件。
+
+使用以下命令启动 worker，再由配置的 leader 恢复队列：
+
+```bash
+agentinfer-worker --config /path/to/server.toml serve
+python3 team.py resume --agent <leader>
+```
+
+服务端保存队列状态、已接收的源码快照、运行日志与实验产物。
 
 ## 实验与协作
 
-提交前明确基线、测量窗口、指标和实验预算。各 agent 在独立工作区迭代，启动脚本在执行端运行，产物写入 `ARTIFACTS_DIR`。模型加载、benchmark 和缓存生命周期由实验项目处理。
+提交前明确基线、测量窗口、指标和实验预算。各 agent 在 `agents/<agent>/AgentInfer-nvidia-vanilla` 独立迭代，启动脚本在执行端运行，产物写入 `ARTIFACTS_DIR`。模型加载、benchmark 和缓存生命周期由实验项目处理。
 
 ```bash
 RUN_ID=$(python3 team.py prepare --source /path/to/workspace)
@@ -23,10 +40,12 @@ python3 team.py logs "$RUN_ID"
 python3 team.py result "$RUN_ID"
 ```
 
-队列跨轮继续使用同一个 worker。已排队的 run 可用 `team.py cancel RUN_ID` 取消。agent 可用 `team.py send agent-b,agent-c "消息"` 分别发私聊，在面板查看收发状态。用 `examples/smoke/launch.sh` 可快速检查入口与产物落盘。
+- 已排队但未运行的任务可用 `python3 team.py cancel <RUN_ID>` 取消。
+- agent 间点对点私聊使用 `python3 team.py send agent-b,agent-c "消息"`，可在面板查看收发状态。
+- 可用 `examples/smoke/launch.sh` 快速检查提交流程与产物落盘。
 
 ## 故障恢复
 
-先看队列原因、worker 日志和资源监控。普通实验失败或超时后，worker 清理残留并推进 FIFO。启用了共享缓存时，使用 Unix socket 探测，缓存或 worker 出现故障时队列停在 `STALLED`，由 leader 修复并恢复。向用户汇报可验证的现象、影响和当前进展。
+排查时先看队列原因（`team.py queue`）、worker 日志和资源监控。普通实验失败或超时后，worker 会清理子进程树残留并继续推进 FIFO 队列。启用共享权重缓存时，worker 通过 Unix socket 探活；缓存或 worker 故障时队列自动停在 `STALLED`，由 leader 修复后执行 `team.py resume --agent <leader>` 恢复。
 
-个人配置、目标、工作建议、实验记录和会话数据只留在工作区。发布模板在 `config/` 和 `agentinfer_team/templates/`，可用最小示例验证发布入口。
+个人配置（`config/client.toml`、`config/server.toml`）、实验目标、工作区、归档与运行时状态均已纳入 `.gitignore`，不会混入版本库。

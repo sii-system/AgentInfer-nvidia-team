@@ -77,18 +77,6 @@ def cpu_snapshot():
     return None
 
 
-def cpu_utilization(previous, current):
-    if not previous or not current:
-        return None
-    if any(previous[key] != current[key] for key in ("scope", "capacity_cores")):
-        return None
-    used = current["used_seconds"] - previous["used_seconds"]
-    capacity = current["capacity_seconds"] - previous["capacity_seconds"]
-    if used < 0 or capacity <= 0:
-        return None
-    return round(min(100, 100 * used / capacity), 2)
-
-
 def host_weight_cache(status):
     return {"model": Path(status["checkpoint"]).name, "memory_mib": status["registered_bytes"] / MIB}
 

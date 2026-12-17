@@ -11,7 +11,7 @@ import tomllib
 from urllib.request import getproxies
 import uuid
 
-from ..messages import Messages
+from .messages import Messages
 
 
 ITEM_TYPES = {
