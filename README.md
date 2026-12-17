@@ -69,17 +69,12 @@ uv pip install -e '.[cache]'
 ```
 或者：
    ```bash
-   codex "帮我初始化这个项目，检查可用的执行端，准备好后告诉我。"
+   codex "阅读readme克隆仓库并安装依赖。"
    ```
 ### 2. 通过 Team Manager 启动协作流程
 
-1. 在项目根目录启动 Codex（即 Team Manager）：
-
-   ```bash
-   codex "阅读readme克隆仓库并安装依赖。"
-   ```
-
-2. Team Manager 会检查 `vanilla/` 子模块并执行 `python3 team.py init`，在项目根目录从内置模板生成 `target.md` 以及三份默认协作指导（`单agent工作建议.md`、`迭代速度指导.md`、`多agent协作建议.md`，均已纳入 `.gitignore`）。
-3. 与 Team Manager 确认客户端/服务端部署方式与连接方式，并填写 `target.md`（待优化模型、硬件平台、优化目标、评测口径及额外约束；三份默认指导已内置完整建议，按需微调即可）。
-4. 确认并行方式并建立 Host / Device 权重缓存，完成各 agent 工作区初始化与面板启动。
+1. 在项目根目录启动 Codex（即 Team Manager）。
+2. 编写 `target.md`：在项目根目录 `./target.md` 中写明待优化模型、硬件平台、优化目标、评测口径及额外约束（可参考内置示例模板 `agentinfer_team/client/templates/target.md`）。
+3. Team Manager 会检查 `vanilla/` 子模块并执行 `python3 team.py init`，从 `agentinfer_team/client/templates/` 在**项目根目录 `./`** 补齐缺失的 `target.md` 以及三份默认协作指导（`./单agent工作建议.md`、`./迭代速度指导.md`、`./多agent协作建议.md`，均已纳入 `.gitignore`）。三份指导已内置通用默认建议，你可随时在项目根目录按需修改对应 `.md` 文件。
+4. 与 Team Manager 确认客户端/服务端部署方式与连接方式，确认并行方式并建立 Host / Device 权重缓存，完成各 agent 工作区初始化与面板启动。
 5. 回到同一个 Codex 会话通知「开始实验」，在控制面板查看进度：http://127.0.0.1:8765 。实验期间如有新需求，随时告诉 Team Manager 即可。

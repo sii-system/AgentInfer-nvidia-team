@@ -1,3 +1,5 @@
+> **Example（示例模板）**：运行 `python3 team.py init` 后会生成至项目根目录 `./target.md`（已纳入 `.gitignore`），请按实际优化任务填写以下内容。
+
 # 实验目标
 
 ## 优化对象

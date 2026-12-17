@@ -1,3 +1,5 @@
+> **Example（示例模板）**：运行 `python3 team.py init` 后会生成至项目根目录 `./多agent协作建议.md`（已纳入 `.gitignore`），已内置默认建议，可按需修改。
+
 # 多 agent 协作建议
 
 ## 聊天板（`chat_room.md`）

@@ -1,3 +1,5 @@
+> **Example（示例模板）**：运行 `python3 team.py init` 后会生成至项目根目录 `./单agent工作建议.md`（已纳入 `.gitignore`），已内置默认建议，可按需修改。
+
 # 单 agent 工作建议
 
 - 在 AgentInfer Vanilla 中，所有内容都可以改，包括调度算法、框架、缓存、通信、算子，以及 CPU 与 GPU 侧实现。
