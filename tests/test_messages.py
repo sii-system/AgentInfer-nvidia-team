@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from agentinfer_team.client.codex import MailDelivery, RpcError
+from agentinfer_team.client.harnesses.codex import MailDelivery, RpcError
 from agentinfer_team.client.messages import Messages
 
 

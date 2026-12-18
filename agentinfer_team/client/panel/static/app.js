@@ -352,8 +352,16 @@ function makeAgentCard(id) {
   return { card, toggle, controls, body, timeline, remoteRuns, sessions, view, note };
 }
 
-function codexLabel(profile) {
-  return profile.available ? `${profile.model} · ${profile.effort.toUpperCase()}` : "Codex profile 未就绪";
+function harnessName(profile) {
+  return profile?.label || (profile?.harness ? profile.harness.toUpperCase() : "Codex");
+}
+
+function harnessLabel(profile) {
+  const name = harnessName(profile);
+  if (!profile?.available) return `${name} profile 未就绪`;
+  const effort = profile.effort && profile.effort !== "default" ? ` · ${profile.effort.toUpperCase()}` : "";
+  const prefix = profile.harness && profile.harness !== "codex" ? `${name} · ` : "";
+  return `${prefix}${profile.model}${effort}`;
 }
 
 function updateAgent(nodes, agent, snapshot) {
@@ -362,12 +370,14 @@ function updateAgent(nodes, agent, snapshot) {
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.replaceChildren(el("strong", "", agent.id));
   if (agent.leader) toggle.append(el("span", "leader", "Leader"));
-  if (agent.codex) toggle.append(el("span", "agent-meta", codexLabel(agent.codex)));
+  const profile = agent.harness || agent.codex;
+  const hName = harnessName(profile);
+  if (profile) toggle.append(el("span", "agent-meta", harnessLabel(profile)));
   const running = agent.experiments.filter((job) => job.status === "running").length;
   const queued = agent.experiments.filter((job) => job.status === "queued").length;
   const finished = agent.experiments.length - running - queued;
   controls.replaceChildren(el("span", "agent-meta", `${finished} 条历史 · ${queued} 排队`),
-    badge(agent.active || running ? "running" : "idle", running ? "GPU 实验中" : agent.active ? "Codex 运行中" : "空闲"));
+    badge(agent.active || running ? "running" : "idle", running ? "GPU 实验中" : agent.active ? `${hName} 运行中` : "空闲"));
   if (agent.configured) {
     if (agent.active) controls.append(action("停止", async (event) => {
       event.currentTarget.disabled = true;
@@ -377,8 +387,8 @@ function updateAgent(nodes, agent, snapshot) {
       } catch (error) { showToast(error.message); }
     }));
     else {
-      const start = action("启动 Codex", () => beginTask(agent.id), true);
-      start.disabled = !agent.codex?.available || !agent.workspace_ready;
+      const start = action(`启动 ${hName}`, () => beginTask(agent.id), true);
+      start.disabled = !profile?.available || !agent.workspace_ready;
       start.title = !agent.workspace_ready ? "缺少 Vanilla 工作目录" : "";
       controls.append(start);
     }
@@ -399,7 +409,7 @@ function updateAgent(nodes, agent, snapshot) {
   }
   const selected = agent.sessions.find((s) => s.id === selectedSessions.get(agent.id))
     || agent.sessions.find((s) => s.state === "running") || agent.sessions[0];
-  sessions.replaceChildren(compilationList("Codex 迭代", agent.sessions, true, selected?.id, (id) => {
+  sessions.replaceChildren(compilationList(`${hName} 迭代`, agent.sessions, true, selected?.id, (id) => {
     selectedSessions.set(agent.id, id);
     updateAgent(nodes, agent, snapshot);
   }));
@@ -410,9 +420,10 @@ function updateAgent(nodes, agent, snapshot) {
 
 function renderAgents(snapshot) {
   const container = $("agents");
-  $("agent-summary").textContent = `${snapshot.agents.length} 个 agent · ${snapshot.agents.filter((agent) => agent.active).length} 个 Codex 会话在运行`;
+  const harness = snapshot.harness || snapshot.codex;
+  $("agent-summary").textContent = `${snapshot.agents.length} 个 agent · ${snapshot.agents.filter((agent) => agent.active).length} 个会话在运行`;
   const model = $("model-label");
-  model.textContent = snapshot.codex.available ? snapshot.codex.profiles.map(codexLabel).join(" / ") : "Codex profile 未就绪";
+  model.textContent = harness.available ? harness.profiles.map(harnessLabel).join(" / ") : "Agent harness 未就绪";
   for (const agent of snapshot.agents) {
     if (!cards.has(agent.id)) {
       const card = makeAgentCard(agent.id);

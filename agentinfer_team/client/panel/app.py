@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ...shared import ROOT, cpu_utilization, local_path, read_config
-from ..codex import app_server_environment
+from ..harnesses import harness_launch, resolve_harness_profile
 from ..messages import Messages
 from ..transport import Transport, default_client_config
 from .sessions import session_router
@@ -45,18 +45,19 @@ class Panel:
         self.agent_config = self.config.get("agents", {})
         self.agent_ids = self.agent_config.get("ids", [])
         self.poll = float(self.control.get("poll_seconds", 5))
-        self.codex = shutil.which("codex")
-        default = self.read_codex_profile(self.agent_config)
+        default = resolve_harness_profile(self.agent_config)
         self.agent_profiles = dict.fromkeys(self.agent_ids, default)
         assigned = set()
         for group in self.agent_config.get("profiles", []):
-            profile = self.read_codex_profile(group)
+            profile = resolve_harness_profile(group)
             for agent in group["ids"]:
                 if agent not in self.agent_profiles or agent in assigned:
-                    raise ValueError(f"Invalid Codex profile assignment for {agent}")
+                    raise ValueError(f"Invalid harness profile assignment for {agent}")
                 self.agent_profiles[agent] = profile
                 assigned.add(agent)
-        self.codex_profiles = list({(p["profile"], p["effort"]): p for p in self.agent_profiles.values()}.values())
+        self.harness_profiles = list(
+            {(p["harness"], p["profile"], p["effort"]): p for p in self.agent_profiles.values()}.values()
+        )
         self.project_dir = ROOT if (ROOT / "team.py").is_file() else Path.cwd()
         if state_dir is None:
             if configured := self.control.get("state_dir"):
@@ -69,18 +70,6 @@ class Panel:
         self.error = None
         self.running = {}
         self.db = None
-
-    def read_codex_profile(self, settings):
-        profile = settings.get("profile", "default")
-        codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
-        path = codex_home / ("config.toml" if profile == "default" else f"{profile}.config.toml")
-        config = {}
-        if path.is_file():
-            with path.open("rb") as handle:
-                config = tomllib.load(handle)
-        model, provider = config.get("model"), config.get("model_provider", "openai")
-        return {"profile": profile, "model": model, "provider": provider, "effort": settings.get("reasoning_effort", "high"),
-                "available": bool(self.codex and model), "service_tier": "default"}
 
     async def open(self):
         self.state_dir.mkdir(parents=True, exist_ok=True)
@@ -191,18 +180,20 @@ class Panel:
         for agent in agent_names:
             history = [dict(row) for row in sessions if row["agent"] == agent]
             jobs = [run for run in sample["experiments"] if run["agent"] == agent]
+            profile = self.agent_profiles.get(agent)
             agents.append({"id": agent, "leader": agent == leader, "configured": agent in self.agent_ids,
                            "workspace_ready": self.workdir(agent).is_dir() if agent in self.agent_ids else False,
-                           "codex": self.agent_profiles.get(agent),
+                           "harness": profile, "codex": profile,
                            "active": agent in self.running, "sessions": history[:12], "experiments": jobs,
                            "note": sample["notes"].get(agent)})
+        harness_summary = {"profiles": self.harness_profiles,
+                           "available": any(profile["available"] for profile in self.harness_profiles)}
         return sample | {"now": now, "window_start": start, "segments": self.timeline(start, now, sample),
                          "phase": phase, "active_run": active or None, "phase_reason": reason,
                          "connection_error": self.error,
                          "poll_seconds": self.poll, "resource_name": self.control.get("resource_name", "执行端"),
                          "expected_gpus": self.control.get("expected_gpus"), "agents": agents,
-                         "codex": {"profiles": self.codex_profiles,
-                                   "available": any(profile["available"] for profile in self.codex_profiles)}}
+                         "harness": harness_summary, "codex": harness_summary}
 
     async def start_agent(self, agent, task, goal=None, resume_thread=None):
         if agent not in self.agent_ids:
@@ -211,7 +202,7 @@ class Panel:
             raise HTTPException(409, "该 agent 已有会话在运行")
         profile = self.agent_profiles[agent]
         if not profile["available"]:
-            raise HTTPException(409, "Codex 或模型 profile 未就绪")
+            raise HTTPException(409, f"{profile.get('label', 'Harness')} 或模型 profile 未就绪")
         workdir = self.workdir(agent)
         if not workdir.is_dir():
             raise HTTPException(409, "该 agent 的工作区不存在")
@@ -235,14 +226,11 @@ class Panel:
                   f"请用 {team_command} 提交，并指定你的 agent 名称。"
                   f"私聊用 `{send_command} send <agent> \"消息\"`，多个收件人用逗号分隔。"
                   f"团队说明在 {self.project_dir}。\n\n本轮任务\n{task}")
-        command = [sys.executable, "-m", "agentinfer_team.client.codex", self.codex, profile["profile"],
-                   profile["model"], profile["effort"], profile["provider"]]
+        command, env = harness_launch(profile, root=ROOT)
         prompt = json.dumps({"task": prompt, "goal": goal, "writable_roots": writable_roots,
                              "resume_thread": str(resume_thread) if resume_thread else None,
                              "messages": {"agent": agent, "agents": self.agent_ids,
                                           "directory": str(self.messages.directory.resolve())}}, ensure_ascii=False)
-        env = app_server_environment(profile["provider"])
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(ROOT), env.get("PYTHONPATH"))))
         self.running[agent] = {"id": identifier, "process": None, "task": None, "stopping": False}
         try:
             process = await asyncio.create_subprocess_exec(*command, cwd=workdir, start_new_session=True,

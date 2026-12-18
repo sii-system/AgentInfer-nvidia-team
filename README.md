@@ -10,7 +10,7 @@
   <img src="docs/images/status.svg" alt="Status: In Development" width="363" height="35">
 </p>
 
-AgentInfer Team 是一个多 agent 推理优化框架。各 agent 在独立工作区并行探索优化方案，通过统一实验队列与评测口径快速迭代。
+AgentInfer Team 是一个多 agent 推理优化RSI框架。各 agent 在独立工作区并行探索优化方案，通过统一实验队列与评测口径快速迭代。
 
 <p align="center">
   <img src="docs/images/panel-preview.jpg" alt="AgentInfer Team 控制面板预览" width="100%">
@@ -18,8 +18,8 @@ AgentInfer Team 是一个多 agent 推理优化框架。各 agent 在独立工�
 
 ## 项目组成
 
-- **AgentInfer-nvidia-vanilla**（`vanilla/` 子模块）：面向 agent 开发的轻量 NVIDIA 推理引擎，便于快速迭代与扩展，支持共享权重缓存实现秒级启动。[项目仓库](https://github.com/sii-system/AgentInfer-nvidia-vanilla)
-- **AgentInfer Team**（本仓库）：基于 Vanilla 与现有 agent harness（目前支持 Codex）的多 agent 编排、实验队列、私聊通信与 Web 控制面板。
+- **AgentInfer-nvidia-vanilla**（`vanilla/` 子模块）：原生面向 agent 开发的轻量 NVIDIA 推理引擎，便于RSI快速迭代与扩展，支持共享权重缓存实现秒级启动。[项目仓库](https://github.com/sii-system/AgentInfer-nvidia-vanilla)
+- **AgentInfer Team**（本仓库）：基于 Vanilla 与现有 agent harness（目前支持 Codex、Antigravity）的多 agent 编排、实验队列、私聊通信与 Web 控制面板。
 
 ## 目录结构
 
@@ -27,7 +27,7 @@ AgentInfer Team 是一个多 agent 推理优化框架。各 agent 在独立工�
 agentinfer_team/
   shared.py             # 公共配置与工具函数
   client/               # 客户端：CLI、源码打包、传输层、Codex 会话、私聊与控制面板
-    cli.py / prepare.py / transport.py / codex.py / messages.py
+    cli.py / prepare.py / transport.py / harnesses/ / messages.py
     panel/              # FastAPI 控制面板与前端静态资源
     templates/          # `team.py init` 生成的工作区模板
   server/               # 服务端（Linux GPU 机）：FIFO 队列 worker、源码快照与资源/缓存监控

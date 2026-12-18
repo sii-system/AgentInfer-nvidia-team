@@ -1,17 +1,20 @@
+"""Codex app-server harness backend."""
+
 from contextlib import suppress
 import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import subprocess
-import sys
 import threading
 import time
 import tomllib
 from urllib.request import getproxies
 import uuid
 
-from .messages import Messages
+from ..messages import Messages
+from . import Harness, emit, mailbox_env, register_harness
 
 
 ITEM_TYPES = {
@@ -19,10 +22,6 @@ ITEM_TYPES = {
     "mcpToolCall": "mcp_tool_call", "dynamicToolCall": "tool_call", "webSearch": "web_search",
     "plan": "agent_message",
 }
-
-
-def emit(event_type, **fields):
-    print(json.dumps({"type": event_type, **fields}, ensure_ascii=False), flush=True)
 
 
 def app_server_environment(provider):
@@ -228,9 +227,7 @@ class MailDelivery:
             self.wait_to_retry(pending)
 
 
-def main():
-    codex, profile, model, effort, provider = sys.argv[1:]
-    request = json.load(sys.stdin)
+def run_session(codex, profile, model, effort, provider, request):
     codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
     profile_path = codex_home / ("config.toml" if profile == "default" else f"{profile}.config.toml")
     with profile_path.open("rb") as handle:
@@ -339,5 +336,49 @@ def main():
                 process.terminate()
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+@register_harness
+class CodexHarness(Harness):
+    name = "codex"
+    label = "Codex"
+
+    def resolve_profile(self, settings: dict) -> dict:
+        binary = shutil.which(settings.get("binary", "codex"))
+        profile = settings.get("profile", "default")
+        codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+        path = codex_home / ("config.toml" if profile == "default" else f"{profile}.config.toml")
+        config = {}
+        if path.is_file():
+            with path.open("rb") as handle:
+                config = tomllib.load(handle)
+        model = settings.get("model") or config.get("model")
+        provider = settings.get("provider") or config.get("model_provider", "openai")
+        return {
+            "harness": self.name,
+            "label": self.label,
+            "binary": binary,
+            "profile": profile,
+            "model": model,
+            "provider": provider,
+            "effort": settings.get("reasoning_effort", "high"),
+            "available": bool(binary and model),
+            "service_tier": "default",
+        }
+
+    def environment(self, profile: dict, request: dict) -> dict[str, str]:
+        env = app_server_environment(profile.get("provider", "openai"))
+        env.update(mailbox_env(request))
+        return env
+
+    def run(self, profile: dict, request: dict) -> int:
+        binary = profile.get("binary") or shutil.which("codex")
+        if not binary:
+            emit("error", message="codex binary not found in PATH")
+            return 1
+        return run_session(
+            codex=binary,
+            profile=profile.get("profile", "default"),
+            model=profile["model"],
+            effort=profile.get("effort", "high"),
+            provider=profile.get("provider", "openai"),
+            request=request,
+        )

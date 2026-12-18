@@ -10,3 +10,18 @@ state_dir = "../.team/client"
 
 [agents]
 ids = []
+# harness = "codex"          # 默认 "codex"；可选 "agy"（Antigravity CLI）
+# model = "gemini-4-neon-high"
+# reasoning_effort = "high"
+
+# 也可按组混配不同 harness / 模型：
+# [[agents.profiles]]
+# ids = ["agent-a", "agent-b"]
+# harness = "agy"
+# model = "gemini-4-neon-high"
+#
+# [[agents.profiles]]
+# ids = ["agent-c", "agent-d"]
+# harness = "codex"
+# profile = "default"
+# reasoning_effort = "high"
