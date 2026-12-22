@@ -28,7 +28,8 @@ AgentInfer Team 是一个多 agent 推理优化RSI框架。各 agent 在独立�
 
 - **秒级冷启动迭代**：基于 Host RAM / Device HBM 双层权重缓存，各 Agent 改动源码后无需重复从磁盘加载权重，将单次实验周期压缩到分钟级。
 - **正交分工 + Leader 定期合流**：多个优化 Agent 沿正交方向并行探索（如线性注意力、FullAttn / Prefill Graph、MoE / 算子融合、调度 / 缓存），由 Leader 定期整合进主线并统一晋升，避免重复同步开销。
-- **零 Hack 同口径评测与精度门禁**：通过统一 FIFO 实验队列执行固定轨迹回放（Trace Replay）与 40 条 Teacher-Forcing KL 散度门禁，确保每一轮性能提升真实可复现且无精度退化。
+- **固定轨迹回放（Trace Replay）**：由压测/闭环多轮回放客户端（`agentic_trace_replay_client`）与服务端 GPU 回放组件（`engine/trace_replay.py`、`kernels/trace_replay.py`，原生兼容投机解码 `step_offsets`）组成；在保留真实模型前向与 GPU 采样的同时固定输出 token 序列与接受步长，消除生成长度与投机接受率波动带来的噪声，实现低方差、可复现的 A/B 性能对比。
+- **零 Hack 队列评测与精度门禁**：通过统一 FIFO 实验队列执行同口径压测与 40 条 Teacher-Forcing KL 散度门禁，确保每一轮主线晋升真实可复现且无精度退化。
 - **多 Harness 统一抽象**：客户端通过 `agentinfer_team/client/harnesses/` 统一封装多种 Agent Harness（当前内置 Codex、Antigravity），配合私聊信箱、共享聊天室与实时 Token / 资源监控面板。
 
 ## 项目组成
