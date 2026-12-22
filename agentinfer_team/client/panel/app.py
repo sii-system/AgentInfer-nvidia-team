@@ -25,6 +25,7 @@ from ..harnesses import harness_launch, resolve_harness_profile
 from ..messages import Messages
 from ..transport import Transport, default_client_config
 from .sessions import session_router
+from .usage import usage_router
 
 
 WEB = Path(__file__).with_name("static")
@@ -357,6 +358,7 @@ def make_app(config_path, state_dir=None):
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     app.mount("/static", StaticFiles(directory=WEB), name="static")
     app.include_router(session_router(panel.state_dir))
+    app.include_router(usage_router(panel.state_dir, panel.agent_ids))
 
     @app.get("/", include_in_schema=False)
     async def index():

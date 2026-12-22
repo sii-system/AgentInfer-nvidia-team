@@ -12,6 +12,14 @@
 
 AgentInfer Team 是一个多 agent 推理优化RSI框架。各 agent 在独立工作区并行探索优化方案，通过统一实验队列与评测口径快速迭代。
 
+## 实验成果
+
+在 **1× NVIDIA H200** 上对 **Qwen3.6-35B-A3B（原版 BF16 · MTP-3 · FP32 SSM 精度）** 启动 5× DeepSeek-V4.1-Flash Agent 自主优化 **~10 小时**（估算 API 费用约 **¥150.85 / $22.63**），在 TerminalBench（**+54.5%**）与通用无共享前缀 8K→1K 高并发（**+52.0%**，双方均参数调优）双负载下全面领先 SGLang，且 40 条 Teacher-Forcing KL 精度门禁与并发门禁全部通过：
+
+<p align="center">
+  <img src="docs/images/qwen36-h200-benchmark.jpg" alt="Qwen3.6-35B-A3B on 1x H200 优化成果对比" width="100%">
+</p>
+
 <p align="center">
   <img src="docs/images/panel-preview.jpg" alt="AgentInfer Team 控制面板预览" width="100%">
 </p>

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>AgentInfer · 控制面板</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2">
   <script defer src="/static/session.js"></script>
-  <script defer src="/static/app.js"></script>
+  <script defer src="/static/app.js?v=2"></script>
   <script defer src="/static/messages.js"></script>
 </head>
 <body>
@@ -74,8 +74,15 @@
     <section class="panel agent-panel" aria-labelledby="agent-title">
       <header class="section-head">
         <div><h2 id="agent-title">Agents</h2><p class="secondary" id="agent-summary">等待配置</p></div>
-        <span class="model" id="model-label"></span>
+        <div class="agent-head-tools">
+          <button type="button" class="action usage-toggle" id="usage-toggle" aria-expanded="false" aria-controls="token-usage-drawer">
+            <span class="usage-toggle-label">Token 用量</span>
+            <span class="usage-toggle-badge numeric" id="usage-toggle-badge"></span>
+          </button>
+          <span class="model" id="model-label"></span>
+        </div>
       </header>
+      <div id="token-usage-drawer" class="usage-drawer" hidden></div>
       <div id="agents" class="agents"></div>
     </section>
     <section class="panel private-chat" aria-labelledby="chat-title">

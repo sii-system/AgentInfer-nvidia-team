@@ -1,6 +1,7 @@
 /agents/
 /archive/
 /config/client.toml
+/config/local.toml
 /config/server.toml
 /target.md
 /单agent工作建议.md
@@ -16,3 +17,8 @@
 __pycache__/
 *.pyc
 .DS_Store
+/exports/
+/*_progress_charts/
+/docs/resume_project_description.md
+.pytest_cache/
+.ruff_cache/

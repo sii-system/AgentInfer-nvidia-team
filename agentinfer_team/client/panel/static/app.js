@@ -20,6 +20,9 @@ const cards = new Map();
 const selectedSessions = new Map();
 let hours = 1;
 let latest;
+let latestUsage;
+let usageExpanded = false;
+let usageEndpoint = null;
 let targetAgent;
 let timer;
 let requestSequence = 0;
@@ -440,20 +443,225 @@ function renderAgents(snapshot) {
   }
 }
 
+function fmtTokens(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+  if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (value >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
+  return String(Math.round(value));
+}
+
+function fmtExact(value) {
+  return typeof value === "number" && Number.isFinite(value) ? `${Math.round(value).toLocaleString("en-US")} tokens` : "";
+}
+
+function fmtSpeed(value) {
+  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(1)} tok/s` : "—";
+}
+
+function fmtPct(value) {
+  return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(1)}%` : "—";
+}
+
+async function fetchUsage() {
+  const candidates = usageEndpoint
+    ? [usageEndpoint]
+    : ["/api/agents/usage", `http://${location.hostname}:8767/api/agents/usage`];
+  for (const url of candidates) {
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      usageEndpoint = url;
+      return data;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function usageKpi(label, value, sub, title = "") {
+  const card = el("div", "usage-kpi");
+  if (title) card.title = title;
+  card.append(el("span", "usage-kpi-label", label), el("strong", "usage-kpi-value", value));
+  if (sub) card.append(el("span", "usage-kpi-sub", sub));
+  return card;
+}
+
+function renderUsage(usageData, snapshot) {
+  const badgeNode = $("usage-toggle-badge");
+  const drawer = $("token-usage-drawer");
+  const toggleBtn = $("usage-toggle");
+  if (!badgeNode || !drawer || !toggleBtn) return;
+  toggleBtn.setAttribute("aria-expanded", String(usageExpanded));
+  drawer.hidden = !usageExpanded;
+
+  if (!usageData) {
+    badgeNode.textContent = "";
+    if (usageExpanded) {
+      drawer.replaceChildren(el("p", "secondary", "暂无 Token 用量数据（仅支持 Codex / 带用量日志的会话）"));
+    }
+    return;
+  }
+
+  const t = usageData.totals || {};
+  const badgeParts = [];
+  if (typeof t.aggregate_recent_output_tok_s === "number") badgeParts.push(`${t.aggregate_recent_output_tok_s.toFixed(0)} tok/s`);
+  else if (typeof t.avg_output_tok_s === "number") badgeParts.push(`均 ${t.avg_output_tok_s.toFixed(0)} tok/s`);
+  if (typeof t.cache_hit_rate_pct === "number") badgeParts.push(`命中 ${t.cache_hit_rate_pct.toFixed(1)}%`);
+  if (typeof t.output_tokens === "number" && t.output_tokens > 0) badgeParts.push(`输出 ${fmtTokens(t.output_tokens)}`);
+  badgeNode.textContent = badgeParts.join(" · ");
+
+  if (!usageExpanded) return;
+
+  const leaderId = snapshot?.agents?.find((a) => a.leader)?.id;
+  const kpiGrid = el("div", "usage-kpi-grid");
+  const speedMain = typeof t.aggregate_recent_output_tok_s === "number"
+    ? fmtSpeed(t.aggregate_recent_output_tok_s)
+    : fmtSpeed(t.avg_output_tok_s);
+  const speedSub = typeof t.avg_output_tok_s === "number"
+    ? `单调用均速 ${fmtSpeed(t.avg_output_tok_s)}${t.active_agents ? ` · ${t.active_agents} 路活跃` : ""}`
+    : "等待 LLM 调用记录";
+  kpiGrid.append(
+    usageKpi("输出速度（全队并发）", speedMain, speedSub),
+    usageKpi("缓存命中率", fmtPct(t.cache_hit_rate_pct), `总输入 ${fmtTokens(t.input_tokens)}`, fmtExact(t.input_tokens)),
+    usageKpi("缓存读取 (Cached)", fmtTokens(t.cached_input_tokens),
+      t.cache_write_input_tokens > 0 ? `缓存写入 ${fmtTokens(t.cache_write_input_tokens)}` : "缓存写入 0",
+      fmtExact(t.cached_input_tokens)),
+    usageKpi("未缓存输入 (Uncached)", fmtTokens(t.uncached_input_tokens),
+      t.input_tokens > 0 ? `占总输入 ${(100 * (t.uncached_input_tokens || 0) / t.input_tokens).toFixed(2)}%` : "—",
+      fmtExact(t.uncached_input_tokens)),
+    usageKpi("总输出 (Output)", fmtTokens(t.output_tokens),
+      `${t.calls || 0} 次 LLM 调用${t.reasoning_output_tokens > 0 ? ` · 思考 ${fmtTokens(t.reasoning_output_tokens)}` : ""}`,
+      fmtExact(t.output_tokens)),
+  );
+
+  const wrap = el("div", "usage-table-wrap");
+  const table = el("table", "usage-table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const title of ["Agent", "输出速度 (近5次 / 均速)", "缓存命中率", "缓存读取", "未缓存输入", "缓存写入", "输出 Tokens", "当前上下文", "调用"]) {
+    headRow.append(el("th", "", title));
+  }
+  thead.append(headRow);
+
+  const tbody = document.createElement("tbody");
+  const rows = usageData.agents || [];
+  for (const item of rows) {
+    const tr = document.createElement("tr");
+    const m = item.metrics;
+
+    const nameTd = document.createElement("td");
+    const nameWrap = el("span", "usage-agent-cell");
+    const dot = el("i", "usage-dot");
+    dot.dataset.state = item.state === "running" ? "running" : "idle";
+    nameWrap.append(dot, el("span", "", item.id));
+    if (item.id === leaderId) nameWrap.append(el("span", "leader", "Leader"));
+    nameTd.append(nameWrap);
+    tr.append(nameTd);
+
+    const speedTd = document.createElement("td");
+    if (m && (m.recent_output_tok_s != null || m.avg_output_tok_s != null)) {
+      speedTd.append(el("span", "usage-speed-main", fmtSpeed(m.recent_output_tok_s ?? m.avg_output_tok_s)));
+      if (m.avg_output_tok_s != null && m.recent_output_tok_s != null) {
+        speedTd.append(el("span", "usage-speed-sub", `/ 均 ${m.avg_output_tok_s.toFixed(1)}`));
+      }
+      if (m.last_output_tok_s != null) speedTd.title = `最近一次调用: ${fmtSpeed(m.last_output_tok_s)}；累计净生成耗时 ${m.llm_time_s}s`;
+    } else {
+      speedTd.textContent = "—";
+    }
+    tr.append(speedTd);
+
+    const hitTd = document.createElement("td");
+    if (m && typeof m.cache_hit_rate_pct === "number") {
+      const box = el("span", "usage-hit-cell");
+      const bar = el("span", "usage-hit-bar");
+      const fill = document.createElement("i");
+      fill.style.width = `${Math.max(0, Math.min(100, m.cache_hit_rate_pct))}%`;
+      bar.append(fill);
+      box.append(bar, el("span", "", fmtPct(m.cache_hit_rate_pct)));
+      hitTd.append(box);
+    } else {
+      hitTd.textContent = "—";
+    }
+    tr.append(hitTd);
+
+    const mkTok = (val, extra = "") => {
+      const td = el("td", "", fmtTokens(val) + extra);
+      if (typeof val === "number") td.title = fmtExact(val);
+      return td;
+    };
+    tr.append(
+      mkTok(m?.cached_input_tokens),
+      mkTok(m?.uncached_input_tokens),
+      mkTok(m?.cache_write_input_tokens),
+    );
+    const outTd = mkTok(m?.output_tokens);
+    if (m?.reasoning_output_tokens > 0) {
+      outTd.append(el("span", "usage-speed-sub", `(含思考 ${fmtTokens(m.reasoning_output_tokens)})`));
+    }
+    tr.append(outTd);
+
+    const ctxTd = document.createElement("td");
+    if (m?.context_tokens && m?.context_window) {
+      const pct = m.context_pct ?? (100 * m.context_tokens / m.context_window);
+      const cls = pct >= 85 ? "usage-ctx-high" : pct >= 70 ? "usage-ctx-warn" : "";
+      ctxTd.append(el("span", cls, `${fmtTokens(m.context_tokens)} / ${fmtTokens(m.context_window)} (${pct.toFixed(0)}%)`));
+      ctxTd.title = `${fmtExact(m.context_tokens)} / ${fmtExact(m.context_window)}`;
+    } else {
+      ctxTd.textContent = "—";
+    }
+    tr.append(ctxTd);
+    tr.append(el("td", "", m?.calls != null ? String(m.calls) : "—"));
+    tbody.append(tr);
+  }
+
+  const tfoot = document.createElement("tfoot");
+  const footRow = document.createElement("tr");
+  footRow.append(
+    el("td", "", "团队合计"),
+    el("td", "", speedMain),
+    el("td", "", fmtPct(t.cache_hit_rate_pct)),
+    el("td", "", fmtTokens(t.cached_input_tokens)),
+    el("td", "", fmtTokens(t.uncached_input_tokens)),
+    el("td", "", fmtTokens(t.cache_write_input_tokens)),
+    el("td", "", fmtTokens(t.output_tokens)),
+    el("td", "", "—"),
+    el("td", "", String(t.calls || 0)),
+  );
+  tfoot.append(footRow);
+
+  table.append(thead, tbody, tfoot);
+  wrap.append(table);
+
+  const note = el("div", "usage-foot-note");
+  note.append(
+    el("span", "", "输出速度按每次 LLM 请求净耗时计算（已剔除远端 GPU/命令执行等待）；悬停数字可查看精确 token 数。"),
+    el("span", "numeric", usageData.sampled_at ? `更新于 ${when(usageData.sampled_at, precise)}` : ""),
+  );
+  drawer.replaceChildren(kpiGrid, wrap, note);
+}
+
 async function refresh() {
   clearTimeout(timer);
   const sequence = ++requestSequence;
   try {
-    const response = await fetch(`/api/state?hours=${hours}`, { cache: "no-store" });
+    const [response, usageData] = await Promise.all([
+      fetch(`/api/state?hours=${hours}`, { cache: "no-store" }),
+      fetchUsage(),
+    ]);
     if (!response.ok) throw new Error(`本地 API ${response.status}`);
     const snapshot = await response.json();
     if (sequence !== requestSequence) return;
     latest = snapshot;
+    if (usageData) latestUsage = usageData;
     renderTeam(snapshot);
     renderHost(snapshot);
     renderGpu(snapshot);
     renderQueue(snapshot);
     renderAgents(snapshot);
+    renderUsage(latestUsage, snapshot);
   } catch (error) {
     $("connection").dataset.state = "offline";
     $("connection").querySelector("span").textContent = error.message;
@@ -468,6 +676,11 @@ document.querySelectorAll("[data-hours]").forEach((button) => button.addEventLis
   $("timeline-detail").textContent = "选择时间段查看实验归属";
   refresh();
 }));
+
+$("usage-toggle")?.addEventListener("click", () => {
+  usageExpanded = !usageExpanded;
+  renderUsage(latestUsage, latest);
+});
 
 $("close-dialog").addEventListener("click", () => $("task-dialog").close());
 $("task-form").addEventListener("submit", async (event) => {
