@@ -24,6 +24,13 @@ AgentInfer Team 是一个多 agent 推理优化RSI框架。各 agent 在独立�
   <img src="docs/images/panel-preview.jpg" alt="AgentInfer Team 控制面板预览" width="100%">
 </p>
 
+## 核心机制
+
+- **秒级冷启动迭代**：基于 Host RAM / Device HBM 双层权重缓存，各 Agent 改动源码后无需重复从磁盘加载权重，将单次实验周期压缩到分钟级。
+- **正交分工 + Leader 定期合流**：多个优化 Agent 沿正交方向并行探索（如线性注意力、FullAttn / Prefill Graph、MoE / 算子融合、调度 / 缓存），由 Leader 定期整合进主线并统一晋升，避免重复同步开销。
+- **零 Hack 同口径评测与精度门禁**：通过统一 FIFO 实验队列执行固定轨迹回放（Trace Replay）与 40 条 Teacher-Forcing KL 散度门禁，确保每一轮性能提升真实可复现且无精度退化。
+- **多 Harness 统一抽象**：客户端通过 `agentinfer_team/client/harnesses/` 统一封装多种 Agent Harness（当前内置 Codex、Antigravity），配合私聊信箱、共享聊天室与实时 Token / 资源监控面板。
+
 ## 项目组成
 
 - **AgentInfer-nvidia-vanilla**（`vanilla/` 子模块）：原生面向 agent 开发的轻量 NVIDIA 推理引擎，便于RSI快速迭代与扩展，支持共享权重缓存实现秒级启动。[项目仓库](https://github.com/sii-system/AgentInfer-nvidia-vanilla)

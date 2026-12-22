@@ -22,7 +22,6 @@ let hours = 1;
 let latest;
 let latestUsage;
 let usageExpanded = false;
-let usageEndpoint = null;
 let targetAgent;
 let timer;
 let requestSequence = 0;
@@ -464,21 +463,13 @@ function fmtPct(value) {
 }
 
 async function fetchUsage() {
-  const candidates = usageEndpoint
-    ? [usageEndpoint]
-    : ["/api/agents/usage", `http://${location.hostname}:8767/api/agents/usage`];
-  for (const url of candidates) {
-    try {
-      const resp = await fetch(url, { cache: "no-store" });
-      if (!resp.ok) continue;
-      const data = await resp.json();
-      usageEndpoint = url;
-      return data;
-    } catch {
-      continue;
-    }
+  try {
+    const resp = await fetch("/api/agents/usage", { cache: "no-store" });
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch {
+    return null;
   }
-  return null;
 }
 
 function usageKpi(label, value, sub, title = "") {

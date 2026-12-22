@@ -2,14 +2,11 @@
 
 Reads active/latest sessions from the Panel's ``control.db`` and incrementally parses
 Codex rollout JSONL logs under ``~/.codex/sessions`` (falling back to Panel session
-JSONL logs for non-Codex harnesses). Works both mounted inside ``panel/app.py`` and
-as a standalone read-only CORS sidecar (same pattern as ``panel/sessions.py``) so
-the UI can be upgraded without restarting a running Panel or active agents.
+JSONL logs for non-Codex harnesses).
 """
 
 from __future__ import annotations
 
-import argparse
 from datetime import datetime
 import json
 import os
@@ -18,9 +15,7 @@ import sqlite3
 import threading
 import time
 
-from fastapi import APIRouter, FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.trustedhost import TrustedHostMiddleware
+from fastapi import APIRouter
 
 
 def _parse_iso(ts: str | None) -> float | None:
@@ -370,29 +365,3 @@ def usage_router(state_dir: Path, agent_ids: list[str] | None = None) -> APIRout
         return collect_agents_usage(state_dir, tracker, agent_ids)
 
     return router
-
-
-def main() -> None:
-    import uvicorn
-
-    parser = argparse.ArgumentParser(description="Standalone read-only AgentInfer token usage sidecar")
-    parser.add_argument("--state-dir", type=Path, required=True)
-    parser.add_argument("--agents", default="", help="Comma-separated ordered agent ids")
-    parser.add_argument("--port", type=int, default=8767)
-    parser.add_argument("--panel-port", type=int, default=8765)
-    args = parser.parse_args()
-    agent_ids = [item.strip() for item in args.agents.split(",") if item.strip()] or None
-
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[f"http://{host}:{args.panel_port}" for host in ("127.0.0.1", "localhost")],
-        allow_methods=["GET"],
-    )
-    app.include_router(usage_router(args.state_dir, agent_ids))
-    uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False)
-
-
-if __name__ == "__main__":
-    main()
