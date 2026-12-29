@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>优化进展 · AgentInfer</title>
+    <link rel="stylesheet" href="/static/style.css?v=2" />
+    <link rel="stylesheet" href="/static/progress.css" />
+    <script defer src="/static/progress.js"></script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <div class="identity">
+          <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <strong>AgentInfer Team</strong>
+        </div>
+        <nav class="dashboard-nav"><a href="/">← 团队面板</a></nav>
+        <div class="connection" id="live"><i></i><span id="sync">连接中</span></div>
+      </div>
+    </header>
+    <main class="shell dashboard">
+      <div class="intro">
+        <div>
+          <h1 id="title">优化进展</h1>
+          <p class="secondary" id="workload" hidden></p>
+        </div>
+        <span class="pill" id="phase">读取实验状态</span>
+      </div>
+      <div id="notice" role="alert" hidden></div>
+      <section class="numbers">
+        <div class="panel">
+          <p class="secondary">累计吞吐提升</p>
+          <strong id="gain">—</strong>
+          <p class="secondary">相对初版</p>
+        </div>
+        <div class="panel">
+          <p class="secondary">当前主线 · token/s</p>
+          <strong id="score">—</strong>
+          <p class="secondary" id="base"></p>
+        </div>
+        <div class="panel">
+          <p class="secondary">已完成评测</p>
+          <strong id="count">—</strong>
+          <p class="secondary" id="accepted"></p>
+        </div>
+        <div class="panel">
+          <p class="secondary">预算剩余</p>
+          <strong id="remaining">—</strong>
+          <p class="secondary" id="ends"></p>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="line"><b id="activity">等待数据</b><span id="update" class="secondary"></span></div>
+        <div id="track"><div id="fill"></div></div>
+        <div class="line secondary"><span id="range"></span><span id="elapsed"></span></div>
+      </section>
+      <div class="split">
+        <section class="panel">
+          <div class="line">
+            <h2>输出吞吐趋势</h2>
+            <select id="metric" aria-label="选择吞吐指标">
+              <option value="all">几何均值</option>
+            </select>
+          </div>
+          <svg id="plot" role="img" aria-label="按评测顺序显示已复验主线和各候选输出吞吐"></svg>
+          <div class="legend">
+            <div><i style="background: #6554c9"></i>已复验主线</div>
+            <div><i style="background: #94a5bf"></i>候选实测</div>
+            <div><i style="background: #d1596b"></i>精度回退</div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="line">
+            <h2>主线对比</h2>
+            <span class="secondary">输出 token/s</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>并发</th>
+                  <th>初版</th>
+                  <th>当前主线</th>
+                  <th>提升</th>
+                </tr>
+              </thead>
+              <tbody id="comparison"></tbody>
+            </table>
+          </div>
+          <div id="quality" hidden></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="line">
+          <h2>评测记录</h2>
+          <select id="filter" aria-label="筛选评测记录">
+            <option value="all">全部结果</option>
+            <option value="promoted">主线晋升</option>
+            <option value="precision_regression">精度回退</option>
+            <option value="rejected">运行失败</option>
+          </select>
+        </div>
+        <div id="rows" class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>完成时间</th>
+                <th>轮次</th>
+                <th>Agent</th>
+                <th>阶段</th>
+                <th>实测 token/s</th>
+                <th>较初版</th>
+                <th>全体 KL</th>
+                <th>结果</th>
+                <th>任务 ID</th>
+              </tr>
+            </thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+        <p class="secondary">
+          表中为单次实测的各档吞吐几何均值。每轮最佳合格方案经独立复验通过后，取两次中较低的成绩计入主线。精度回退或未复验的提速不计入累计收益。
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

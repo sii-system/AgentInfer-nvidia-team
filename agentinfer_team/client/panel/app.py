@@ -24,6 +24,7 @@ from ...shared import ROOT, cpu_utilization, local_path, read_config
 from ..harnesses import harness_launch, resolve_harness_profile
 from ..messages import Messages
 from ..transport import Transport, default_client_config
+from .progress import progress_snapshot
 from .sessions import session_router
 from .usage import usage_router
 
@@ -66,6 +67,8 @@ class Panel:
             else:
                 state_dir = self.project_dir / ".team/client"
         self.state_dir = state_dir
+        progress_dir = self.control.get("progress_dir")
+        self.progress_dir = local_path(path.parent, progress_dir) if progress_dir else state_dir.parent
         self.messages = Messages(state_dir / "messages", self.agent_ids)
         self.last_sample = None
         self.error = None
@@ -363,6 +366,20 @@ def make_app(config_path, state_dir=None):
     @app.get("/", include_in_schema=False)
     async def index():
         return FileResponse(WEB / "index.html")
+
+    @app.get("/progress", include_in_schema=False)
+    async def progress():
+        return FileResponse(WEB / "progress.html")
+
+    @app.get("/api/progress")
+    def progress_data(request: Request):
+        local_request(request)
+        try:
+            return progress_snapshot(panel.progress_dir)
+        except FileNotFoundError:
+            raise HTTPException(404, "尚无优化快照，请检查 progress_dir 和实验输出目录。") from None
+        except (ValueError, TypeError, OSError):
+            raise HTTPException(409, "优化快照暂不可用，请检查数据格式和读取权限。") from None
 
     @app.get("/api/state")
     async def state(hours: int = 1):

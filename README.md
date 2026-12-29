@@ -94,3 +94,5 @@ uv pip install -e '.[cache]'
 3. Team Manager 会检查 `vanilla/` 子模块并执行 `python3 team.py init`，从 `agentinfer_team/client/templates/` 在**项目根目录 `./`** 补齐缺失的 `target.md` 以及三份默认协作指导（`./单agent工作建议.md`、`./迭代速度指导.md`、`./多agent协作建议.md`，均已纳入 `.gitignore`）。三份指导已内置通用默认建议，你可随时在项目根目录按需修改对应 `.md` 文件。
 4. 与 Team Manager 确认客户端/服务端部署方式与连接方式，确认并行方式并建立 Host / Device 权重缓存，完成各 agent 工作区初始化与面板启动。
 5. 回到同一个 Codex 会话通知「开始实验」，在控制面板查看进度：http://127.0.0.1:8765 。实验期间如有新需求，随时告诉 Team Manager 即可。
+
+如果实验控制器会写入基线和评测快照，可从面板导航进入[优化进展](http://127.0.0.1:8765/progress)，查看累计吞吐提升、各并发档位的曲线、精度和复验记录。接入方式见[执行手册](docs/agent-runbook.md#优化进展面板)。
