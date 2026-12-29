@@ -15,6 +15,46 @@ Vanilla 是独立维护的必需子项目，位于 `vanilla/`。新检出时使�
 - 用 `python3 team.py queue` 或 `python3 team.py observe` 检查服务端。
 - 用 `.venv/bin/python panel.py` 启动本机控制面板（默认 `http://127.0.0.1:8765`），面板状态默认保存在 `.team/client`。
 
+## 优化进展面板
+
+打开 [优化进展](http://127.0.0.1:8765/progress) 可查看当前主线、剩余预算、各并发档位的吞吐曲线及逐次评测结果。页面每 5 秒只读本机快照一次，不额外查询 GPU worker。常规队列只记录任务状态，吞吐与精度由实验控制器提供。
+
+快照默认放在面板 `state_dir` 的上一级目录，例如 `.team/client` 对应 `.team`。也可以在 `config/client.toml` 的 `[control]` 中设置 `progress_dir = "../.team/my-run"`，相对路径从配置文件所在目录解析。每次实验使用独立目录。请先写临时文件，再原子替换以下两个 JSON 文件。
+
+**baseline.json** 保存初版结果。`score` 为各档输出吞吐的几何均值，单位为 token/s。标题、负载描述和精度对象可省略。
+
+```json
+{
+  "title": "单卡推理优化",
+  "workload": "BF16 · 输入 2048 / 输出 256",
+  "score": 1200,
+  "perf": [{"concurrency": 8, "output_tps": 900}, {"concurrency": 16, "output_tps": 1600}],
+  "quality": {"passed": true, "regular_kl": 0.003, "kl": 0.004, "regular_top1": 0.99, "high_top1": 1, "nonfinite": 0}
+}
+```
+
+**status.json** 保存当前阶段和按完成时间排列的完整历史。以下示例包含一次初测和一次复验。
+
+```json
+{
+  "phase": "accepted", "round": 1, "baseline_id": "initial", "best_run": "check-1",
+  "started": "2026-01-01T10:00:00Z", "updated": "2026-01-01T10:15:00Z", "ends": "2026-01-01T12:00:00Z",
+  "history": [
+    {"round": 1, "member": "a", "run_id": "test-1", "time": "2026-01-01T10:10:00Z",
+     "tag": "candidate", "decision": "retest", "score": 1344,
+     "perf": [{"concurrency": 8, "output_tps": 1008}, {"concurrency": 16, "output_tps": 1792}]},
+    {"round": 1, "member": "a", "run_id": "check-1", "time": "2026-01-01T10:15:00Z",
+     "tag": "confirmation", "decision": "retest", "score": 1320,
+     "perf": [{"concurrency": 8, "output_tps": 990}, {"concurrency": 16, "output_tps": 1760}]}
+  ]
+}
+```
+
+- 初始时 `history` 为空，`best_run` 等于 `baseline_id`。执行中可在顶层提供 `member`、`tag` 和 `run_id`。时间使用含时区的 ISO 8601，页面按浏览器本地时间显示。
+- 每个有分数的结果使用与基线相同的并发档位，可附同格式的 `quality`。控制器判定精度或延迟回退时分别写 `precision_regression` 或 `p95_regression`，增益不足写 `no_clear_gain`，运行失败写 `rejected` 并省略指标。
+- 面板按轮次和成员配对。初测与复验的 `decision` 均为 `retest` 才可晋升。`best_run` 指向获准主线两次中分数较低的一次，同分取初测。示例中的累计提升为 10%。
+- 控制器可在运行期间独占同目录的 `lock` 文件（POSIX flock）。未提供锁时，页面只根据快照阶段和更新时间提示状态。
+
 ## 服务端
 
 服务端代码位于 `agentinfer_team/server/`，需运行在支持 `pidfd` 的 Linux 主机上。安装基础包（启用 Vanilla 共享权重缓存时安装 `.[cache]`），按 `config/server.example.toml` 编写 `server.toml`（填写 `state_dir`、可选本地盘 `runtime_dir`、`resources.devices` 与可选 `[cache]`）。客户端配置里的 `connection.config` 指向该文件。
